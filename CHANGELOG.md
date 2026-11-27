@@ -29,6 +29,24 @@ All notable changes to FAIR Champion are documented here.
   (nothing read them). The sample `docker-compose.yml` set `TESTHOST` and
   `CHAMPHOST`, which did not even match those names and so never had any
   effect; both lines are gone.
+- `ruby-debug-ide` from the production image. It is a local debugging
+  tool (nothing requires it at runtime) and now sits in a `development`
+  Gemfile group, which the image already skips; this also drops its
+  native `debase` build from the image.
+
+### Documentation and CI
+- README: setting names and the required-settings rule; how to run from
+  source with them; client-facing notes on `503` (FDP Index unavailable),
+  `207` (assessment with error results) and redirect-following test
+  endpoints; and "the FDP Index" in place of OSTrails-specific
+  registry names, matching the UI.
+- `championAPI.yaml` now documents the `207` response of
+  `POST /assess/algorithm/{algorithmid}` (returned since 1.1.22).
+- CI tests on the latest Ruby 3.2.x (as the `ruby:3.2-bookworm` production
+  image does) instead of a pinned 3.2.4, which current GitHub runners no
+  longer provide, and skips the `development` group. The generated RDoc
+  now covers every file in `lib/` and `app/controllers/` (it listed a
+  non-existent `lib/routes.rb` and missed the newer files).
 
 Decisions by the project lead: no silent defaults for the Index settings
 (required, fail at startup), and consistent setting names, with the old

@@ -6,7 +6,7 @@ An evolution of the FAIR Evaluator, designed in alignment with the [OSTrails pro
 
 FAIR Champion helps you **assess the FAIRness of digital objects** (datasets, metadata records, repositories...). It lets you:
 
-* **Browse and execute FAIR Metric Tests** registered in the OSTrails Test Registry, against any digital object you identify by its GUID (URL, DOI, or other resolvable identifier)
+* **Browse and execute FAIR Metric Tests** registered in the FDP Index, against any digital object you identify by its GUID (URL, DOI, or other resolvable identifier)
 * **Run Benchmark Quality Assessments** — community-defined *algorithms* that execute a suite of tests and score/interpret the results against a Benchmark
 * **Register your own Metric Tests and Assessment Algorithms** so that others can discover and run them
 
@@ -37,7 +37,7 @@ A public instance is available at **<https://w3id.org/FAIR-Champion>** (hosted a
 | --- | --- |
 | **Digital Object** | The thing being assessed — identified by a GUID (e.g. a DOI, a URL to a dataset or FAIR Data Point) |
 | **Metric** | A formal definition of *what* is being measured (e.g. "identifier persistence"), following the [FTR](https://w3id.org/ftr) model |
-| **Metric Test** | An executable implementation of a Metric, published as a web API and registered in the OSTrails Registry |
+| **Metric Test** | An executable implementation of a Metric, published as a web API and registered in the FDP Index |
 | **Benchmark** | A community-defined set of Metrics that together represent "good practice" for that community |
 | **Assessment Algorithm** | A scoring function — defined in a Google Spreadsheet — that says *which* tests to run, how to *weight* their pass/fail/indeterminate results, and how to *interpret* the total score |
 | **Result Set** | The JSON-LD output of a test run or assessment; can be saved and re-scored later by other algorithms |
@@ -58,7 +58,7 @@ Everything described in the walk-through below can be done there with no install
 
 Open the Champion homepage. It offers five entry points:
 
-* **List all Metric Tests in OSTrails Registry** — browse tests, and execute any of them directly from the browser
+* **List all Metric Tests in the FDP Index** — browse tests, and execute any of them directly from the browser
 * **Execute a Benchmark Quality Assessment on a Digital Object** — run a full scoring algorithm
 * **List Champion Benchmark Quality Assessment Algorithms** — browse registered algorithms (execution available)
 * **Register a new Benchmark Quality Assessment Algorithm**
@@ -68,7 +68,7 @@ Open the Champion homepage. It offers five entry points:
 
 ### Browsing and Executing Metric Tests
 
-Click **"List all Metric Tests in OSTrails Registry"** (or go to `/champion/tests`). Champion queries the OSTrails FDP Index and shows every registered test with its title and description.
+Click **"List all Metric Tests in the FDP Index"** (or go to `/champion/tests`). Champion queries the FDP Index and shows every registered test with its title and description.
 
 > **Tip:** you can filter the list by keyword with `/champion/tests/?keyword=identifier` — the filter matches against test titles and descriptions.
 
@@ -137,7 +137,7 @@ An algorithm is defined entirely in a **Google Spreadsheet** — no code require
 Make sure the spreadsheet is **publicly readable** ("Anyone with the link can view"), then go to **"Register a new Benchmark Quality Assessment Algorithm"** (`/champion/algorithms/new`), paste the spreadsheet URL, and click **Register**.
 
 
-Champion extracts the metadata, registers the algorithm in the OSTrails Index (this takes a few seconds), and then shows the algorithm's display page. Your algorithm now appears in the algorithm list and in the assessment selection form, and can be executed by anyone.
+Champion extracts the metadata, registers the algorithm in the FDP Index (this takes a few seconds), and then shows the algorithm's display page. Your algorithm now appears in the algorithm list and in the assessment selection form, and can be executed by anyone.
 
 
 ### Registering a new Metric Test
@@ -146,7 +146,7 @@ If you have built your own Metric Test (a web service that follows the OSTrails 
 
 Provide the **URL of your test's DCAT record** — the URL must return Turtle (TTL) directly, *without* requiring content negotiation. Click **Register Test**.
 
-Champion submits the record to the OSTrails FDP Index; once ingested, your test appears in the test list alongside all the others, ready to be executed and referenced from algorithm spreadsheets.
+Champion submits the record to the FDP Index; once ingested, your test appears in the test list alongside all the others, ready to be executed and referenced from algorithm spreadsheets.
 
 ---
 
@@ -199,9 +199,16 @@ curl -X POST -H "Content-type: application/json" \
 
 Responses honour the `Accept` header: `text/html` for browser use, `application/json` / `application/ld+json` for machine use (algorithm metadata is additionally available as `text/turtle`).
 
+Two status codes are worth handling in clients:
+
+* **`503 Service Unavailable`** (with a `Retry-After` header): the FDP Index that Champion depends on failed or could not be reached. This is a downstream failure, not a fault in Champion; retry later. JSON clients receive `error`, `message`, `service`, `service_endpoint` and `detail` (the Index's own error text). Any route that queries the Index can return it: the test and algorithm lists, algorithm metadata, the assessment form, and assessment runs.
+* **`207 Multi-Status`** from an algorithm assessment: the assessment ran, but one or more of its tests returned `error`, so the report is incomplete and the score rests on the remaining results.
+
+Test endpoints may be given as persistent identifiers (e.g. `https://w3id.org/FAIR_Tests/...`): Champion follows `307`/`308` redirects, including for `POST`.
+
 ## Running your own instance
 
-The service is distributed as a Docker image (`markw/fair-champion`). The simplest deployment uses the provided [docker-compose.yml](docker-compose.yml):
+The service is distributed as a Docker image (`markw/fair-champion`). The simplest deployment uses the provided [docker-compose.yml](docker-compose.yml). First set `FDP_INDEX_SPARQL` and `FDP_INDEX_PROXY` in it to the FDP Index your deployment uses (see [Configuration](#configuration)), then:
 
 ```bash
 docker compose up -d
@@ -213,8 +220,12 @@ To run from source instead (Ruby ≥ 3.2):
 
 ```bash
 bundle install
+export FDP_INDEX_SPARQL=https://tools.ostrails.eu/repositories/fdpindex-fdp
+export FDP_INDEX_PROXY=https://tools.ostrails.eu/fdp-index-proxy/proxy
 ruby run.rb
 ```
+
+(or put the two settings in a `.env` file). Without them, Champion stops at startup and lists what is missing.
 
 The app then serves at `http://localhost:4567/champion/`.
 

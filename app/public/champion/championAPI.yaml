@@ -247,6 +247,17 @@ paths:
             application/ld+json:
               schema:
                 type: object
+        '207':
+          description: >-
+            Algorithm execution result whose TestResultSet contains one or more
+            error TestResults, so the report is incomplete. Same body as 200.
+          content:
+            text/html:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: object
         '400':
           description: Missing GUID or ResultSet
           content:

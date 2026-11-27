@@ -32,7 +32,7 @@ jobs:
         DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
       run: bundle exec rspec
     - name: Generate RDoc
-      run: rdoc --output doc lib/algorithm.rb lib/champion_core.rb lib/dcat_extractor.rb lib/routes.rb
+      run: rdoc --output doc lib/*.rb app/controllers/*.rb
     - name: Upload RDoc
       uses: actions/upload-artifact@v4
       with:
