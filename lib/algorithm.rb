@@ -394,7 +394,7 @@ class Algorithm
     # curl -v -L -H "content-type: application/json"
     # -d '{"clientUrl": "https://my.domain.org/path/to/DCAT/record.ttl"}'
     # https://tools.ostrails.eu/fdp-index-proxy/proxy
-    # Configuration.fdp_index_proxy = ENV['Configuration.fdp_index_proxy'] || "https://tools.ostrails.eu/fdp-index-proxy/proxy"
+    # The proxy URL comes from Configuration.fdp_index_proxy (FDP_INDEX_PROXY)
     # get '/champion/algorithms/:algorithm'
 
     warn "client url is #{algorithm_guid}"
@@ -447,7 +447,7 @@ class Algorithm
     # EOQ
 
     #       warn "query is #{query}"
-    #       endpoint = SPARQL::Client.new(Configuration.fdpindex_sparql)
+    #       endpoint = SPARQL::Client.new(Configuration.fdp_index_sparql)
 
     #       begin
     #         # Execute the query

@@ -8,7 +8,16 @@ require_rel '../views'
 
 module Champion
   class ChampionApp < Sinatra::Base
-    # Call set_routes only in app context
-    set_routes unless ENV['RACK_ENV'] == 'test' # Avoid in test environment
+    # In app context only (the test suite sets its own configuration and
+    # registers routes itself): refuse to start unless fully configured.
+    unless ENV['RACK_ENV'] == 'test'
+      begin
+        Configuration.validate!
+      rescue Configuration::MissingSetting => e
+        warn e.message
+        exit 1
+      end
+      set_routes
+    end
   end
 end

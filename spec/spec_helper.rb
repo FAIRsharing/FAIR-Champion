@@ -5,6 +5,10 @@ SimpleCov.start do
 end
 
 ENV['RACK_ENV'] = 'test'
+# Champion has no default Index settings. The WebMock stubs and VCR cassettes
+# in this suite were recorded against these URLs, so pin them here.
+ENV['FDP_INDEX_SPARQL'] = 'https://tools.ostrails.eu/repositories/fdpindex-fdp'
+ENV['FDP_INDEX_PROXY'] = 'https://tools.ostrails.eu/fdp-index-proxy/proxy'
 require 'rspec'
 require 'rack/test'
 require 'webmock/rspec'

@@ -141,7 +141,7 @@ module Champion
       SPARQL
 
       # Execute the query
-      warn "\n\n\n\nQuery against #{Configuration.fdpindex_sparql}  is \n#{query}\n\n\n\n"
+      warn "\n\n\n\nQuery against #{Configuration.fdp_index_sparql}  is \n#{query}\n\n\n\n"
       solutions = Champion::FDPIndex.query(query)
       warn solutions.inspect
 

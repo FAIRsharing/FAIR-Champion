@@ -220,14 +220,14 @@ The app then serves at `http://localhost:4567/champion/`.
 
 ## Configuration
 
-All configuration is via environment variables (a `.env` file is honoured in development); every variable has a sensible default pointing at the public OSTrails infrastructure:
+All configuration is via environment variables (a `.env` file is honoured in development). Both variables are **required** and have no defaults: Champion refuses to start, and lists what is missing, unless both are set.
 
-| Variable | Purpose | Default |
+| Variable | Purpose | Example |
 | --- | --- | --- |
-| `TEST_HOST` | Base URL of the Metric Test service | `https://tests.ostrails.eu/tests` |
-| `CHAMP_HOST` / `CHAMPION_HOST` | Public base URL of this Champion instance | `https://tools.ostrails.eu/champion` |
-| `FDPINDEX_SPARQL` | SPARQL endpoint of the FDP Index (test/algorithm registry) | `https://tools.ostrails.eu/repositories/fdpindex-fdp` |
-| `FDPINDEXPROXY` | FDP Index ingestion proxy (used for registration) | `https://tools.ostrails.eu/fdp-index-proxy/proxy` |
+| `FDP_INDEX_SPARQL` | SPARQL endpoint of the FDP Index that tests and algorithms are read from | `https://tools.ostrails.eu/repositories/fdpindex-fdp` |
+| `FDP_INDEX_PROXY` | FDP Index proxy URL that tests and algorithms are registered through | `https://tools.ostrails.eu/fdp-index-proxy/proxy` |
+
+Before 1.2.0 these were called `FDPINDEX_SPARQL` and `FDPINDEXPROXY` and fell back to the OSTrails servers when unset. Champion now stops at startup if it finds either old name, telling you the new one.
 
 ## Acknowledgements
 

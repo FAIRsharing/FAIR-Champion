@@ -51,7 +51,7 @@ module Champion
     # @return [Array<RDF::Query::Solution>, Object] whatever SPARQL::Client#query returns
     # @raise [DownstreamServiceError] if the Index errors or cannot be reached
     def self.query(sparql)
-      endpoint = Configuration.fdpindex_sparql
+      endpoint = Configuration.fdp_index_sparql
       SPARQL::Client.new(endpoint).query(sparql)
     rescue SPARQL::Client::MalformedQuery
       raise

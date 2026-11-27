@@ -2,6 +2,38 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.2.0] - 2026-11-27
+
+### Changed — **breaking for deployments**
+- The two FDP Index settings are now **required** and have **no
+  defaults**. Previously, an unset value silently fell back to the OSTrails
+  servers, so any deployment that did not set them was quietly using one
+  particular project's Index. Champion now refuses to start, listing every
+  missing setting, unless both are set.
+- The settings are renamed to one consistent pattern:
+
+  | Before 1.2.0 | From 1.2.0 |
+  | --- | --- |
+  | `FDPINDEX_SPARQL` | `FDP_INDEX_SPARQL` |
+  | `FDPINDEXPROXY` | `FDP_INDEX_PROXY` |
+
+  If either old name is still set, Champion stops at startup and names
+  the replacement, so a deployment cannot keep running on a value it
+  thinks it set. The Ruby accessor `Configuration.fdpindex_sparql` is
+  likewise renamed `Configuration.fdp_index_sparql`.
+- **To upgrade:** set `FDP_INDEX_SPARQL` and `FDP_INDEX_PROXY` (e.g. in
+  `docker-compose.yml`, which now shows both) and remove the old names.
+
+### Removed
+- The unused settings `TEST_HOST`, `CHAMP_HOST` and `CHAMPION_HOST`
+  (nothing read them). The sample `docker-compose.yml` set `TESTHOST` and
+  `CHAMPHOST`, which did not even match those names and so never had any
+  effect; both lines are gone.
+
+Decisions by the project lead: no silent defaults for the Index settings
+(required, fail at startup), and consistent setting names, with the old
+names rejected rather than quietly ignored, "so nobody gets fooled".
+
 ## [1.1.24] - 2026-11-27
 
 ### Changed
