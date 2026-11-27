@@ -214,6 +214,30 @@ RSpec.describe 'Champion Routes' do
     # end
   end
 
+  describe 'POST /champion/test-execution-proxy (metadata file upload)' do
+    let(:w3id) { 'https://w3id.org/FAIR_Tests/assess/test/fc_example' }
+    let(:target) { 'https://tests.example.org/tests/assess/test/fc_example' }
+    let(:crate) { '{"@context": "https://w3id.org/ro/crate/1.1/context", "@graph": []}' }
+    let(:upload) do
+      Rack::Test::UploadedFile.new(StringIO.new(crate), 'application/json', original_filename: 'ro-crate-metadata.json')
+    end
+
+    it 'forwards the upload as a single "file" field, through a 307' do
+      stub_request(:post, w3id).to_return(status: 307, headers: { 'Location' => target })
+      stub_request(:post, target).to_return(status: 200, body: '{}')
+
+      post '/champion/test-execution-proxy',
+           { endpoint: w3id, submission_mode: 'metadata_file', metadata_file: upload }
+
+      expect(a_request(:post, target).with do |req|
+        req.headers['Content-Type'].to_s.start_with?('multipart/form-data') &&
+          req.body.include?('name="file"; filename="ro-crate-metadata.json"') &&
+          req.body.include?(crate) &&
+          !req.body.include?('file[tempfile]')
+      end).to have_been_made.once
+    end
+  end
+
   # Issue #44: an FDP Index failure is the Index's fault, reported as 503.
   describe 'when the FDP Index fails' do
     let(:index_failure) do

@@ -2,6 +2,49 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.1.24] - 2026-11-27
+
+### Changed
+- Champion's outbound HTTP now uses http.rb (`http` ~> 6.0) instead of
+  rest-client, which has had no release since 2.1.0 (2019). All requests go
+  through one wrapper, `Champion::HTTPClient` (new
+  `lib/champion_http_client.rb`), used for running tests, the test-execution
+  proxy, test and algorithm registration with the FDP Index proxy, the
+  algorithm spreadsheet fetch, and the DCAT extractor. `rest-client` is no
+  longer a direct dependency (it remains in the bundle only through
+  `ftr_ruby` and `linkheaders-processor`). JSON requests still go out with
+  `Content-Type: application/json` exactly, as rest-client sent them
+  (http.rb's default appends `; charset=utf-8`, which receivers that
+  compare the header exactly, Champion's own routes included, reject).
+- Removed the unused `HTTPUtils` module (`lib/http.rb`). Besides being dead
+  code, its file name could shadow `require 'http'` because Bundler puts
+  Champion's `lib/` on the load path.
+- Test-only: WebMock updated 3.26.1 → 3.42.0, the first line of WebMock with
+  an http.rb 6 adapter.
+
+### Fixed
+- Champion can now POST to endpoints that answer with `307`/`308`, such as
+  tests published behind `https://w3id.org/FAIR_Tests/...` identifiers.
+  rest-client followed redirects only for GET/HEAD and raised on a 307 for
+  POST; 307/308 are now followed with the method and body preserved. A
+  `301`/`302` after a POST still raises rather than silently becoming a
+  GET, and `Authorization`/`Cookie` headers are dropped when a redirect
+  crosses to another origin.
+- `POST /champion/test-execution-proxy` (metadata-file mode) now forwards
+  the upload as a single multipart field named `file`, as intended.
+  Previously Sinatra's whole upload hash was passed to rest-client, which
+  sent it as five nested fields (`file[filename]`, `file[type]`,
+  `file[name]`, `file[tempfile]`, `file[head]`), so the receiving test never
+  got a `file` field.
+- `Champion::Core#proxy_test` no longer raises `NoMethodError` when the
+  test endpoint cannot be reached; it logs the error and returns an empty
+  body for the caller's parser to report.
+
+Direction from the project lead: replace rest-client with a maintained
+client rather than patching around it, and later migrate the sibling gems
+(`ftr_ruby`, `linkheaders-processor`) so rest-client leaves the bundle
+entirely.
+
 ## [1.1.23] - 2026-11-27
 
 ### Fixed

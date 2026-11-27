@@ -1,7 +1,7 @@
 require 'rdf'
 require 'rdf/turtle'
 require 'rdf/json'
-require 'rest-client'
+require_relative 'champion_http_client'
 require 'rdf/vocab'
 
 # The DCATEndpointExtractor class retrieves and parses RDF data from a given URL
@@ -51,16 +51,15 @@ class DCATEndpointExtractor
   #   puts extractor.graph.dump(:turtle)
   def load_rdf_data
     begin
-      # Fetch RDF data with RestClient, following redirects
-      response = RestClient::Request.execute(
-        method: :get,
-        url: @url,
-        headers: { accept: 'application/ld+json, text/turtle, application/rdf+xml' },
-        max_redirects: 10
+      # Fetch RDF data, following redirects
+      response = Champion::HTTPClient.get(
+        @url,
+        headers: { 'Accept' => 'application/ld+json, text/turtle, application/rdf+xml' }
       )
+      raise "Failed to fetch RDF data from #{@url}: #{response.status}" unless response.status.success?
 
       # Detect content type to determine RDF format
-      content_type = response.headers[:content_type]
+      content_type = response.content_type.mime_type.to_s
       format = case content_type
                when /application\/ld\+json/ then :jsonld
                when /text\/turtle/ then :turtle
@@ -70,7 +69,7 @@ class DCATEndpointExtractor
 
       # Load data into RDF graph
       @graph = RDF::Graph.load(@url, format: format)
-    rescue RestClient::Exception => e
+    rescue ::HTTP::Error => e
       raise "Failed to fetch RDF data from #{@url}: #{e.message}"
     rescue RDF::ReaderError => e
       raise "Failed to parse RDF data: #{e.message}"
