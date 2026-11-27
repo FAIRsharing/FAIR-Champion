@@ -8,6 +8,7 @@ require 'safe_yaml'
 require 'rdf/nquads'
 require 'uri'
 require 'ftr_ruby'
+require_relative 'fdp_index'
 
 # The Champion module provides core functionality for executing assessments and tests
 # against digital objects using RDF, SPARQL, and external APIs.
@@ -93,10 +94,6 @@ module Champion
     def get_test_endpoints_for_metric(metric:)
       # metrics contains the Metric DOI from fairsharing.  Now lookip against FDP Index to get the tests
       # <http://semanticscience.org/resource/SIO_000233>
-      # Define the remote SPARQL endpoint URL
-      fdp_url = Configuration.fdpindex_sparql
-      # Create a SPARQL client instance
-      client = SPARQL::Client.new(fdp_url)
       endpoints = []
 
       # Define your SPARQL query to get the associated test for a metric
@@ -111,7 +108,7 @@ module Champion
       SPARQL
 
       # Execute the query
-      solutions = client.query(query)
+      solutions = Champion::FDPIndex.query(query)
       solutions.each do |result|
         endpoints << [result[:testid].value, result[:endpoint].value]
       end
@@ -134,9 +131,6 @@ module Champion
     #   endpoint = core.get_test_endpoint_for_testid(testid: 'https://tests.ostrails.eu/tests/test1')
     #   puts endpoint
     def get_test_endpoint_for_testid(testid:)
-      fdp_url = Configuration.fdpindex_sparql
-      # Create a SPARQL client instance
-      client = SPARQL::Client.new(fdp_url)
       # Define your SPARQL query to get the associated endpoint for a testid
       query = <<-SPARQL
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -147,8 +141,8 @@ module Champion
       SPARQL
 
       # Execute the query
-      warn "\n\n\n\nQuery against #{fdp_url}  is \n#{query}\n\n\n\n"
-      solutions = client.query(query)
+      warn "\n\n\n\nQuery against #{Configuration.fdpindex_sparql}  is \n#{query}\n\n\n\n"
+      solutions = Champion::FDPIndex.query(query)
       warn solutions.inspect
 
       unless solutions.first
@@ -350,9 +344,6 @@ module Champion
       warn 'IN GET TESTS'
       testid = testid.to_s.gsub(%r{.*/}, '') # if we are sent the entire URI, then just take the identifier part at the end
 
-      sparqlurl = Configuration.fdpindex_sparql
-      client = SPARQL::Client.new(sparqlurl)
-
       testsquery = <<EOQ
       PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
       PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -375,7 +366,7 @@ module Champion
       }
 EOQ
 
-      results = client.query(testsquery)
+      results = Champion::FDPIndex.query(testsquery)
 
       results.select! { |res| res[:identifier].to_s =~ /#{testid}/ } if testid
 

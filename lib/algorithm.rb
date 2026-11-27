@@ -11,6 +11,7 @@ require 'uri'
 require 'dentaku'
 
 require_relative 'dcat_extractor'
+require_relative 'fdp_index'
 
 class JSON::Ext::Generator::State
   # monkey patch due to incompatibilities between linkeddata gem and json-ld
@@ -718,8 +719,6 @@ class Algorithm
 
   # get all algorithms
   def self.list
-    client = SPARQL::Client.new(Configuration.fdpindex_sparql)
-
     algossquery = <<EOQ
       PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
       PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -748,7 +747,7 @@ class Algorithm
       GROUP BY ?identifier
 EOQ
 
-    results = client.query(algossquery)
+    results = Champion::FDPIndex.query(algossquery)
 
     results.map do |solution|
       solution.bindings.transform_values(&:to_s)

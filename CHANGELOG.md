@@ -2,6 +2,43 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.1.23] - 2026-11-27
+
+### Fixed
+- A failure of the FDP Index's SPARQL endpoint no longer surfaces as an
+  unhandled `500 Internal Server Error` (issue #44: the GraphDB-backed
+  Index ran out of heap memory on the `Algorithm.list` query, and
+  FAIRsharing's algorithm picker received a 500). Any Index failure — an
+  error response, an unknown repository, a refused connection, or a
+  timeout — now returns `503 Service Unavailable` with a `Retry-After`
+  header, on every route that queries the Index (algorithm list, test
+  list/detail, algorithm metadata, and algorithm assessment). The body
+  explicitly attributes the failure to the downstream FDP Index, not to
+  Champion: JSON clients get `{error, message, service, service_endpoint,
+  detail}` (where `detail` is the Index's own error text, without the
+  echoed query); HTML clients get the error page with the same notice.
+  Results are deliberately not cached — a failed Index call is always
+  reported, never masked with stale data.
+- All Index queries now go through one wrapper, `Champion::FDPIndex.query`
+  (new `lib/fdp_index.rb`), which converts Index failures into the new
+  `Champion::DownstreamServiceError`. A `MalformedQuery` (HTTP 400 for a
+  query Champion itself built) is still treated as a Champion bug and
+  remains a 500.
+- The service is named generically as "FDP Index" in all user-facing
+  messages (the 503 body and page, the OpenAPI description, and the
+  existing 404 "algorithm not registered" message, which previously said
+  "OSTrails Index"), since Champion deployments use different FDP Indexes.
+  The homepage's test-list link and the test-registration page heading
+  likewise now say "the FDP Index" instead of "OSTrails Registry" /
+  "OSTrails Test Registry".
+- In development mode, Sinatra's debug exception page no longer pre-empts
+  this handler (`show_exceptions` is set to `:after_handler`), so
+  developers see the same 503 that production clients do.
+
+Design input from the project lead: the 503 must say that a *downstream*
+service failed rather than Champion itself, every Index failure (not only
+the algorithm list) should be reported this way, and no result caching.
+
 ## [1.1.22] - 2026-09-11
 
 ### Added

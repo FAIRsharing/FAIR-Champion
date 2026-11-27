@@ -45,6 +45,8 @@ paths:
                 type: array
                 items:
                   type: object
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /tests/{testid}:
     get:
       summary: Get details of a specific test
@@ -67,6 +69,8 @@ paths:
             application/ld+json:
               schema:
                 type: object
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /algorithms/new:
     get:
       summary: Display algorithm registration form
@@ -119,6 +123,8 @@ paths:
                 type: array
                 items:
                   type: object
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /algorithms/{algorithmid}/display:
     get:
       summary: Display algorithm details
@@ -141,6 +147,8 @@ paths:
             text/html:
               schema:
                 type: string
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /algorithms/{algorithmid}:
     get:
       summary: Get algorithm metadata
@@ -172,6 +180,8 @@ paths:
             text/html:
               schema:
                 type: string
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /assess/algorithms/new:
     get:
       summary: Display algorithm assessment form
@@ -182,6 +192,8 @@ paths:
             text/html:
               schema:
                 type: string
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /assess/algorithm/:
     post:
       summary: Initiate algorithm assessment
@@ -198,6 +210,8 @@ paths:
       responses:
         '200':
           description: Processes the algorithm assessment
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /assess/algorithm/{algorithmid}:
     post:
       summary: Execute algorithm assessment
@@ -257,3 +271,39 @@ paths:
             text/html:
               schema:
                 type: string
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
+components:
+  responses:
+    DownstreamUnavailable:
+      description: >-
+        A service Champion depends on (the FDP Index) failed
+        or could not be reached. This is not a fault in Champion itself; retry
+        after the number of seconds given in the Retry-After header.
+      headers:
+        Retry-After:
+          description: Suggested number of seconds to wait before retrying
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+                example: Downstream service unavailable
+              message:
+                type: string
+              service:
+                type: string
+                example: FDP Index
+              service_endpoint:
+                type: string
+                format: uri
+              detail:
+                type: string
+                description: The failed service's own error message
+        text/html:
+          schema:
+            type: string

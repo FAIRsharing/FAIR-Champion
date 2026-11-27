@@ -213,4 +213,68 @@ RSpec.describe 'Champion Routes' do
     #   expect(last_response.content_type).to match(%r{text/turtle})
     # end
   end
+
+  # Issue #44: an FDP Index failure is the Index's fault, reported as 503.
+  describe 'when the FDP Index fails' do
+    let(:index_failure) do
+      Champion::DownstreamServiceError.new(
+        service: Champion::FDPIndex::SERVICE_NAME,
+        service_endpoint: 'https://tools.ostrails.eu/repositories/fdpindex-fdp',
+        detail: 'Query evaluation error: Insufficient free Heap Memory <b>154Mb</b>'
+      )
+    end
+    let(:payload) { { guid: 'https://example.org/target/456' }.to_json }
+
+    def expect_downstream_json_503
+      expect(last_response.status).to eq(503)
+      expect(last_response.headers['Retry-After']).to eq(Champion::ChampionApp::DOWNSTREAM_RETRY_AFTER_SECONDS.to_s)
+      expect(last_response.content_type).to match(%r{application/json})
+      body = JSON.parse(last_response.body)
+      expect(body['error']).to eq('Downstream service unavailable')
+      expect(body['service']).to eq(Champion::FDPIndex::SERVICE_NAME)
+      expect(body['message']).to include('not a fault in Champion')
+      expect(body['detail']).to include('Insufficient free Heap Memory')
+    end
+
+    it 'GET /champion/algorithms/ (JSON) returns 503 naming the Index' do
+      allow(Algorithm).to receive(:list).and_raise(index_failure)
+      get '/champion/algorithms/', {}, { 'HTTP_ACCEPT' => 'application/json' }
+      expect_downstream_json_503
+    end
+
+    it 'GET /champion/algorithms/ (HTML) returns a 503 error page with the Index detail escaped' do
+      allow(Algorithm).to receive(:list).and_raise(index_failure)
+      get '/champion/algorithms/', {}, { 'HTTP_ACCEPT' => 'text/html' }
+      expect(last_response.status).to eq(503)
+      expect(last_response.content_type).to match(%r{text/html})
+      expect(last_response.body).to include(Champion::FDPIndex::SERVICE_NAME)
+      expect(last_response.body).to include('&lt;b&gt;154Mb')
+      expect(last_response.body).not_to include('<b>154Mb')
+    end
+
+    it 'GET /champion/assess/algorithms/new returns 503' do
+      allow(Algorithm).to receive(:list).and_raise(index_failure)
+      get '/champion/assess/algorithms/new', {}, { 'HTTP_ACCEPT' => 'text/html' }
+      expect(last_response.status).to eq(503)
+    end
+
+    it 'GET /champion/tests/ (JSON) returns 503 naming the Index' do
+      allow(Champion::Core.new).to receive(:get_tests).and_raise(index_failure)
+      get '/champion/tests/', {}, { 'HTTP_ACCEPT' => 'application/json' }
+      expect_downstream_json_503
+    end
+
+    it 'POST /champion/assess/algorithm/:algorithmid (JSON) returns 503 naming the Index' do
+      allow(algorithm_mock).to receive(:process).and_raise(index_failure)
+      post '/champion/assess/algorithm/algo1', payload,
+           { 'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json' }
+      expect_downstream_json_503
+    end
+
+    it 'GET /champion/algorithms/:algorithmid returns 503' do
+      allow(algorithm_mock).to receive(:gather_metadata).and_raise(index_failure)
+      get '/champion/algorithms/algo1', {}, { 'HTTP_ACCEPT' => 'text/turtle' }
+      expect(last_response.status).to eq(503)
+    end
+  end
 end
