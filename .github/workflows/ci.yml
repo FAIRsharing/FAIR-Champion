@@ -17,7 +17,9 @@ jobs:
     - name: Set up Ruby
       uses: ruby/setup-ruby@v1
       with:
-        ruby-version: '3.2.4'
+        # Latest 3.2.x, matching the ruby:3.2-bookworm production image.
+        # (Newer runner images only provide the latest patch of each series.)
+        ruby-version: '3.2'
         bundler-cache: true
     - name: Install dependencies
       run: bundle install
