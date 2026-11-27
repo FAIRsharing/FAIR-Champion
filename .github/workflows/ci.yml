@@ -9,6 +9,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Skip local-only debugging gems (ruby-debug-ide builds a native
+      # extension that does not compile on current runner images).
+      BUNDLE_WITHOUT: development
 
     steps:
     - uses: actions/checkout@v4
