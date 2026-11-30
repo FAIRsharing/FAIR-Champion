@@ -85,6 +85,14 @@ module Champion
         halt erb :homepage
       end
 
+      # Show Champion homepage at the default route
+      # @return [String] The rendered ERB template for the homepage.
+      # @example
+      #   # GET /
+      get '/' do
+        halt erb :homepage
+      end
+
       # ###########################################  TESTS
       # ###########################################  TESTS
       # ###########################################  TESTS
