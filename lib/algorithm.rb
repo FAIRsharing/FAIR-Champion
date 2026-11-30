@@ -524,6 +524,29 @@ class Algorithm
     results
   end
 
+  # Pairs of [deployment URL prefix, persistent identifier prefix] that name
+  # the same tests. A transition table for the move of test identifiers to
+  # w3id: algorithm spreadsheets and test results may use either form until
+  # every spreadsheet and test has moved. More specific prefixes first.
+  TEST_ID_EQUIVALENTS = [
+    ['https://tests.ostrails.eu/community-tests/', 'https://w3id.org/FAIR_Tests/community-tests/'],
+    ['https://tests.ostrails.eu/tests/', 'https://w3id.org/FAIR_Tests/']
+  ].freeze
+
+  # Every form of a test identifier that names the same test.
+  #
+  # @param testid [String] e.g. https://tests.ostrails.eu/tests/fc_metadata_protocol
+  # @return [Array<String>] the identifier itself first, then its equivalent
+  #   (e.g. https://w3id.org/FAIR_Tests/fc_metadata_protocol), if any
+  def self.equivalent_test_ids(testid)
+    id = testid.to_s.strip
+    TEST_ID_EQUIVALENTS.each do |deployed, persistent|
+      return [id, persistent + id.delete_prefix(deployed)] if id.start_with?(deployed)
+      return [id, deployed + id.delete_prefix(persistent)] if id.start_with?(persistent)
+    end
+    [id]
+  end
+
   def parse_single_test_response(testid:)
     # warn 'GRAPH:', graph.dump(:turtle), "\n\n"
     # <urn:fairtestoutput:2152d30f-516c-43da-b647-4f4726c33fbb> a <https://w3id.org/ftr#TestResult>;
@@ -532,12 +555,16 @@ class Algorithm
     warn "looking for id #{testid}"
     prov = RDF::Vocab::PROV
     ftr = RDF::Vocabulary.new('https://w3id.org/ftr#')
-    test_uri = RDF::URI.new(testid)
+    # The spreadsheet and the test result may name the same test in different
+    # (equivalent) forms during the move to persistent identifiers.
+    test_uris = self.class.equivalent_test_ids(testid).map { |id| RDF::URI.new(id) }
 
-    solutions = RDF::Query.execute(@resultsetgraph) do
-      pattern [:result, RDF.type, ftr.TestResult]
-      pattern [:result, ftr.outputFromTest, test_uri] # <-- mandatory link, reliable across all test frameworks
-      pattern [:result, prov.value, :value]
+    solutions = test_uris.flat_map do |test_uri|
+      RDF::Query.execute(@resultsetgraph) do
+        pattern [:result, RDF.type, ftr.TestResult]
+        pattern [:result, ftr.outputFromTest, test_uri] # <-- mandatory link, reliable across all test frameworks
+        pattern [:result, prov.value, :value]
+      end.to_a
     end
 
     warn "SOLUTIONS for <#{testid}>", solutions.inspect, "\n"
@@ -559,10 +586,12 @@ class Algorithm
     log = 'no log found'
     begin
       # LOG is optional, but if it exists, it can be helpful for debugging, so we add it to the metadata of the test result
-      logsolutions = RDF::Query.execute(@resultsetgraph) do
-        pattern [:result, RDF.type, ftr.TestResult]
-        pattern [:result, ftr.outputFromTest, test_uri]
-        pattern [:result, ftr.log, :log]
+      logsolutions = test_uris.flat_map do |test_uri|
+        RDF::Query.execute(@resultsetgraph) do
+          pattern [:result, RDF.type, ftr.TestResult]
+          pattern [:result, ftr.outputFromTest, test_uri]
+          pattern [:result, ftr.log, :log]
+        end.to_a
       end
       log = logsolutions.first[:log].to_s
     rescue StandardError

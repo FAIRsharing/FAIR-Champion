@@ -2,6 +2,28 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.3.1] - 2026-11-30
+
+### Changed
+- When scoring, Champion matches each test result to its spreadsheet row
+  whether the two name the test by its deployment URL or by its persistent
+  identifier: `https://tests.ostrails.eu/tests/X` ≡
+  `https://w3id.org/FAIR_Tests/X`, and `https://tests.ostrails.eu/community-tests/X`
+  ≡ `https://w3id.org/FAIR_Tests/community-tests/X`
+  (`Algorithm::TEST_ID_EQUIVALENTS`, `Algorithm.equivalent_test_ids`).
+  Matching is by exact identifier (`ftr:outputFromTest`), so without this
+  an algorithm spreadsheet updated to the w3id form would have scored
+  every test "indeterminate (result data not found)", silently, while the
+  deployed tests still report their deployment URL (and vice versa once
+  the tests move to w3id identifiers). Partners can now update their
+  spreadsheets in their own time. Verified that the lookup fails without
+  the mapping and succeeds with it.
+- **Deploy this version (on every Champion instance partners use) before
+  asking partners to update their spreadsheets.**
+
+The ordering problem was found while preparing the project lead's partner
+announcement asking for spreadsheets to be moved to w3id test identifiers.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added
