@@ -4,22 +4,22 @@
     <div class="code-block">
       <p>Generic CURL command:</p>
       <pre>
-curl -X POST -H "Accept: application/json" -H "Content-type: application/json" 
-      -d '{"calculation_uri":  "https://sheets.google.com....",
-           "guid":  "https://my.favorite.digital/object"}' 
-           https://w3id.org/FAIR-Champion/assess/algorithm
+curl -L -X POST -H "Accept: application/json" -H "Content-type: application/json"
+      -d '{"calculation_uri":  "https://docs.google.com/spreadsheets/d/...",
+           "guid":  "https://my.favorite.digital/object"}'
+           <%= champion_base_url %>/assess/algorithm
       </pre>
 or, if you know the ID of the algorithm...  (note that IDs include the /d/ or /u/ path from Google Sheets!)
       <pre>
-curl -X POST -H "Accept: application/json" -H "Content-type: application/json" 
+curl -L -X POST -H "Accept: application/json" -H "Content-type: application/json"
       -d  '{"guid":  "https://my.favorite.digital/object"}'
-           https://w3id.org/FAIR-Champion/assess/algorithm/d/AJURG8ewy45hIUDH38rhU
+           <%= champion_base_url %>/assess/algorithm/d/AJURG8ewy45hIUDH38rhU
 
            or
 
-curl -X POST -H "Accept: application/json" -H "Content-type: application/json" 
+curl -L -X POST -H "Accept: application/json" -H "Content-type: application/json"
       -d  @resultsetfile.json   # THIS MUST BE JSON-LD!!!!!!
-           https://w3id.org/FAIR-Champion/assess/algorithm/d/AJURG8ewy45hIUDH38rhU
+           <%= champion_base_url %>/assess/algorithm/d/AJURG8ewy45hIUDH38rhU
       </pre>
     </div>
 </header>

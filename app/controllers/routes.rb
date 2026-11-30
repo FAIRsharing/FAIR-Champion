@@ -6,6 +6,9 @@ module Champion
     # Retry-After hint (seconds) sent with a 503 when a downstream service fails.
     DOWNSTREAM_RETRY_AFTER_SECONDS = 120
 
+    # Assessment endpoint of the harvest-only test, by its persistent identifier.
+    HARVEST_ONLY_TEST_ENDPOINT = 'https://w3id.org/FAIR_Tests/assess/test/fc_harvest_only'.freeze
+
     # Configures Sinatra routes and settings for the Champion application, handling
     # test listings, algorithm registration, display, and assessment execution.
     # @note This file assumes a Sinatra application context and depends on Algorithm and Champion::Core classes.
@@ -220,7 +223,9 @@ module Champion
         error 406
       end
       post '/champion/harvest_only' do
-        endpoint = 'https://tests.ostrails.eu/tests/assess/test/fc_harvest_only'
+        # Persistent identifier for the harvest-only test; w3id redirects (307)
+        # to wherever the test is currently deployed.
+        endpoint = HARVEST_ONLY_TEST_ENDPOINT
         if request.content_type == 'application/json'
           begin
             body = request.body.read # to see it!
@@ -410,7 +415,8 @@ module Champion
                        'Invalid calculation URI; must be a Google Spreadsheet URL')
         end
         warn "registering #{calculation_uri}"
-        algorithm = Algorithm.new(calculation_uri: calculation_uri, guid: 'http://example.org/mock') # mock is replaced when object is finished
+        algorithm = Algorithm.new(calculation_uri: calculation_uri, guid: 'http://example.org/mock', # mock is replaced when object is finished
+                                  baseURI: champion_base_url)
         algorithm.register
         sleep 10 # TODO: Replace with retry mechanism to poll FDP index for ingestion
         redirect to("/champion/algorithms/#{algorithm.algorithm_id}/display"), 302
@@ -527,7 +533,7 @@ module Champion
       get '/champion/assess/algorithm/*', provides: [:json] do
         algorithmid = params[:splat].first
         content_type :json
-        openapi_spec = Algorithm.generate_assess_algorithm_openapi(algorithmid: algorithmid)
+        openapi_spec = Algorithm.generate_assess_algorithm_openapi(algorithmid: algorithmid, base_url: champion_base_url)
         halt openapi_spec.to_json
       end
 
@@ -590,7 +596,8 @@ module Champion
 
         render_error(400, 'GUID or ResultSet (or file upload) are required') unless resultset || guid
 
-        algorithm = Algorithm.new(calculation_uri: scoringfunction, guid: guid, resultset: resultset)
+        algorithm = Algorithm.new(calculation_uri: scoringfunction, guid: guid, resultset: resultset,
+                                  baseURI: champion_base_url)
         unless algorithm.valid
           render_error(406,
                        'The data provided were invalid. Check that you are using a registered algorithm')
@@ -649,7 +656,15 @@ module Champion
              erb(:error,
                  locals: { message: 'The server was unable to find that algorithm. This may be a temporary problem' })
       end
-      Algorithm.new(calculation_uri: calculation_uri, guid: 'http://example.org/mock')
+      Algorithm.new(calculation_uri: calculation_uri, guid: 'http://example.org/mock', baseURI: champion_base_url)
+    end
+
+    # Public base URL of this Champion (the equivalent of <host>/champion):
+    # CHAMPION_BASE_URL when set, otherwise the address this request arrived on.
+    # Used for algorithm identifiers and the example commands on pages.
+    # @return [String] without a trailing slash
+    def champion_base_url
+      Configuration.champion_base_url || "#{request.base_url}/champion"
     end
 
     # Helper method to render error responses with a consistent template.

@@ -27,6 +27,22 @@ RSpec.describe Algorithm do
       algo = described_class.new(calculation_uri: calculation_uri, baseURI: base_uri)
       expect(algo.valid).to be false
     end
+
+    it 'refuses to mint identifiers without a base URI (no hard-coded fallback)' do
+      saved = ENV.delete('CHAMPION_BASE_URL')
+      expect { described_class.new(calculation_uri: calculation_uri, guid: guid) }
+        .to raise_error(ArgumentError, /CHAMPION_BASE_URL/)
+    ensure
+      ENV['CHAMPION_BASE_URL'] = saved if saved
+    end
+  end
+
+  describe '.generate_assess_algorithm_openapi' do
+    it "uses this Champion's base URL as the server" do
+      spec = described_class.generate_assess_algorithm_openapi(algorithmid: 'd/abc', base_url: 'https://champion.example.net/champion/')
+      expect(spec[:servers]).to eq([{ url: 'https://champion.example.net/champion' }])
+      expect(spec[:paths].keys).to include(:'/assess/algorithm/d/abc')
+    end
   end
 
   describe '#load_configuration' do

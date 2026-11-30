@@ -18,9 +18,8 @@
     <div class="code-block">
       <p>Generic CURL command:</p>
       <pre>
-curl -X POST -H "Accept: application/json" -H "Content-type: application/json" 
-  -d '{"calculation_uri": "https://sheets.google.com/..."}'
-  https://w3id.org/FAIR-Champion/algorithms/algorithms
+curl -L -d "calculation_uri=https://docs.google.com/spreadsheets/d/..."
+  <%= champion_base_url %>/algorithms/new
       </pre>
     </div>
 </header>

@@ -1,1 +1,3 @@
-curl -v -L -H "content-type: application/json" -d '{"clientUrl": "https://my.domain.org/path/to/DCAT/record.ttl"}' https://tools.ostrails.eu/fdp-index-proxy/proxy  
+# Register a DCAT record (a test or algorithm) directly with your FDP Index proxy.
+# Set FDP_INDEX_PROXY to the same URL Champion is configured with.
+curl -v -L -H "content-type: application/json" -d '{"clientUrl": "https://my.domain.org/path/to/DCAT/record.ttl"}' "$FDP_INDEX_PROXY"

@@ -51,9 +51,8 @@ class Algorithm
   # RDF Vocabulary for PROV-O (Provenance Ontology).
   PROV = RDF::Vocab::PROV
 
-  # curl -v -L -H "content-type: application/json"
-  # -d '{"clientUrl": "https://my.domain.org/path/to/DCAT/record.ttl"}'
-  # https://tools.ostrails.eu/fdp-index-proxy/proxy
+  # Registration is a POST of {"clientUrl": "<DCAT record URL>"} to the FDP Index
+  # proxy (Configuration.fdp_index_proxy, set by FDP_INDEX_PROXY).
 
   # Mapping of DCAT properties to RDF predicates for metadata extraction.
   # @return [Hash<Symbol, RDF::URI>] A frozen hash mapping property names to RDF predicates.
@@ -120,8 +119,12 @@ class Algorithm
   #     calculation_uri: 'https://docs.google.com/spreadsheets/d/16s2klErdtZck2b6i2Zp_PjrgpBBnnrBKaAvTwrnMB4w',
   #     guid: 'https://example.org/target/456'
   #   )
-  def initialize(calculation_uri:, baseURI: 'https://w3id.org/FAIR-Champion', guid: nil, resultset: nil)
+  def initialize(calculation_uri:, baseURI: Configuration.champion_base_url, guid: nil, resultset: nil)
     @calculation_uri = calculation_uri
+    # baseURI is the public base of the Champion that owns this algorithm; it
+    # is part of the algorithm's identifier, so never guess it.
+    raise ArgumentError, 'baseURI is required (pass it, or set CHAMPION_BASE_URL)' if baseURI.to_s.strip.empty?
+
     @baseURI = baseURI.gsub(%r{/+$}, '')
     @guid = guid
     @resultset = resultset
@@ -352,7 +355,7 @@ class Algorithm
   def generate_execution_output_rdf(output:, algorithmid:) # output is the object above here... with metadata, test results, narratives, and resultset
     benchmarkscore = RDF::Graph.new
     uniqid = Time.now.to_i
-    # baseURI: 'https://w3id.org/FAIR-Champion'
+    # baseURI: this Champion's public base (CHAMPION_BASE_URL, e.g. https://w3id.org/FAIR-Champion)
     subject = RDF::URI.new("#{baseURI}/assess/algorithm/#{algorithmid}/result_#{uniqid}")
     activity = RDF::URI.new("#{baseURI}/assess/algorithm/#{algorithmid}/result_#{uniqid}/activity")
     benchmarkscore << RDF::Statement.new(subject, RDF.type, FTR.BenchmarkScore)
@@ -391,10 +394,8 @@ class Algorithm
     # File.write(filename, { calculation_uri => algorithm_guid }.to_json)
     # warn 'Stored mapping'
 
-    # curl -v -L -H "content-type: application/json"
-    # -d '{"clientUrl": "https://my.domain.org/path/to/DCAT/record.ttl"}'
-    # https://tools.ostrails.eu/fdp-index-proxy/proxy
-    # The proxy URL comes from Configuration.fdp_index_proxy (FDP_INDEX_PROXY)
+    # POST {"clientUrl": "<DCAT record URL>"} to the FDP Index proxy
+    # (Configuration.fdp_index_proxy, set by FDP_INDEX_PROXY)
     # get '/champion/algorithms/:algorithm'
 
     warn "client url is #{algorithm_guid}"
@@ -759,7 +760,8 @@ EOQ
   end
 
   # Function to generate OpenAPI spec for the assess algorithm endpoint
-  def self.generate_assess_algorithm_openapi(algorithmid:)
+  # @param base_url [String] public base URL of this Champion (see Configuration.champion_base_url)
+  def self.generate_assess_algorithm_openapi(algorithmid:, base_url:)
     {
       openapi: '3.0.3',
       info: {
@@ -768,14 +770,7 @@ EOQ
         version: '1.0.0'
       },
       servers: [
-        {
-          url: 'https://{host}',
-          variables: {
-            host: {
-              default: 'w3id.org/FAIR-Champion'
-            }
-          }
-        }
+        { url: base_url.to_s.sub(%r{/+\z}, '') }
       ],
       paths: {
         "/assess/algorithm/#{algorithmid}": {
