@@ -4,13 +4,14 @@ require 'rdf/vocab'
 require 'json'
 require 'json/ld' # For JSON-LD parsing support
 require 'csv'
-require 'rest-client'
 require 'sparql/client' # doesn't exist apparently
 require 'linkeddata'
 require 'uri'
 require 'dentaku'
 
 require_relative 'dcat_extractor'
+require_relative 'fdp_index'
+require_relative 'champion_http_client'
 
 class JSON::Ext::Generator::State
   # monkey patch due to incompatibilities between linkeddata gem and json-ld
@@ -112,7 +113,8 @@ class Algorithm
   # @param guid [String, nil] The GUID of the digital object to assess (optional if resultset is provided).
   # @param resultset [String, nil] The JSON-LD result set from a previous test execution (optional if guid is provided).
   # @return [Algorithm] A new instance of the Algorithm class.
-  # @raise [RestClient::Exception] If the HTTP request to fetch the CSV fails.
+  # @raise [RuntimeError] If the spreadsheet's CSV export does not return 2xx.
+  # @raise [HTTP::Error] If the spreadsheet cannot be reached at all.
   # @example
   #   algo = Algorithm.new(
   #     calculation_uri: 'https://docs.google.com/spreadsheets/d/16s2klErdtZck2b6i2Zp_PjrgpBBnnrBKaAvTwrnMB4w',
@@ -144,24 +146,23 @@ class Algorithm
     calculation_uri = calculation_uri.sub(%r{/edit.*$}, '')
     calculation_uri = calculation_uri.sub(%r{/$}, '') # remove trailing slash also
     csv_url = "#{calculation_uri}/export?exportFormat=csv"
-    # Use RestClient with follow redirects (default max_redirects is 10)
+    # Google answers the export URL with a redirect, which the client follows
     warn "executing get on #{csv_url} with good headers"
 
-    response = RestClient::Request.execute(
-      method: :get,
-      url: csv_url,
+    response = Champion::HTTPClient.get(
+      csv_url,
       headers: {
         'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
         'Accept' => 'text/csv, text/plain, application/octet-stream, */*',
         'Accept-Language' => 'en-US,en;q=0.9',
-        'Referer' => 'https://docs.google.com/',
-        'Connection' => 'keep-alive'
-      },
-      max_redirects: 10
+        'Referer' => 'https://docs.google.com/'
+      }
     )
-    # Split CSV into lines to identify blocks
     warn "response is #{response.inspect}"
-    @csv = response.body.encode('UTF-8', invalid: :replace, undef: :replace, replace: "\u{FFFD}").lines
+    raise "Could not fetch the algorithm spreadsheet #{csv_url}: #{response.status}" unless response.status.success?
+
+    # Split CSV into lines to identify blocks
+    @csv = response.to_s.encode('UTF-8', invalid: :replace, undef: :replace, replace: "\u{FFFD}").lines
   end
 
   # Processes the algorithm by loading configuration, running tests (if needed), and evaluating results.
@@ -393,19 +394,22 @@ class Algorithm
     # curl -v -L -H "content-type: application/json"
     # -d '{"clientUrl": "https://my.domain.org/path/to/DCAT/record.ttl"}'
     # https://tools.ostrails.eu/fdp-index-proxy/proxy
-    # Configuration.fdp_index_proxy = ENV['Configuration.fdp_index_proxy'] || "https://tools.ostrails.eu/fdp-index-proxy/proxy"
+    # The proxy URL comes from Configuration.fdp_index_proxy (FDP_INDEX_PROXY)
     # get '/champion/algorithms/:algorithm'
 
     warn "client url is #{algorithm_guid}"
     warn Configuration.fdp_index_proxy
 
-    RestClient::Request.execute(
-      method: :post,
-      url: Configuration.fdp_index_proxy,
-      payload: { 'clientUrl' => algorithm_guid }.to_json, # this needs to respond with DCAT, so I use the proxy at algorithm_guid (set in initialize)
-      headers: { accept: 'application/json', content_type: 'application/json' },
-      max_redirects: 10
+    response = Champion::HTTPClient.post(
+      Configuration.fdp_index_proxy,
+      json: { 'clientUrl' => algorithm_guid }, # this needs to respond with DCAT, so I use the proxy at algorithm_guid (set in initialize)
+      headers: { 'Accept' => 'application/json' }
     )
+    unless response.status.success?
+      raise "Registering #{algorithm_guid} with the FDP Index proxy failed: #{response.status} #{response}"
+    end
+
+    response
   end
 
   def self.retrieve_by_id(algorithm_id:)
@@ -443,7 +447,7 @@ class Algorithm
     # EOQ
 
     #       warn "query is #{query}"
-    #       endpoint = SPARQL::Client.new(Configuration.fdpindex_sparql)
+    #       endpoint = SPARQL::Client.new(Configuration.fdp_index_sparql)
 
     #       begin
     #         # Execute the query
@@ -718,8 +722,6 @@ class Algorithm
 
   # get all algorithms
   def self.list
-    client = SPARQL::Client.new(Configuration.fdpindex_sparql)
-
     algossquery = <<EOQ
       PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
       PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -748,7 +750,7 @@ class Algorithm
       GROUP BY ?identifier
 EOQ
 
-    results = client.query(algossquery)
+    results = Champion::FDPIndex.query(algossquery)
 
     results.map do |solution|
       solution.bindings.transform_values(&:to_s)

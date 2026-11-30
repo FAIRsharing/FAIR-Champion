@@ -1,10 +1,12 @@
 services:
 
   champion: 
-    image: markw/fair-champion:1.1.22
+    image: markw/fair-champion:1.2.0
     environment:
-      - TESTHOST=https://tests.ostrails.eu/tests/
-      - CHAMPHOST=http://localhost:8383/
+      # Required: Champion will not start without both. Point them at the FDP
+      # Index this deployment uses (the values below are the OSTrails Index).
+      - FDP_INDEX_SPARQL=https://tools.ostrails.eu/repositories/fdpindex-fdp
+      - FDP_INDEX_PROXY=https://tools.ostrails.eu/fdp-index-proxy/proxy
     ports:
       - "8383:4567"
     logging:

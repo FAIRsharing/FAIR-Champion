@@ -1,67 +1,67 @@
 # configuration.rb
 require 'dotenv/load' # Loads .env file in development
 
-# Sets all variables for both a dev/test and production deployment
+# Deployment settings, all from environment variables (a .env file is honoured
+# in development). There are deliberately no defaults: Champion is deployed
+# against different FDP Indexes, and a silent fallback to one particular
+# project's servers is exactly the mistake this prevents.
 module Configuration
+  # Raised when a required setting is missing, or an old name is still in use.
+  class MissingSetting < StandardError; end
+
+  # Required settings and what each one is for.
+  REQUIRED = {
+    'FDP_INDEX_SPARQL' => 'SPARQL endpoint of the FDP Index that tests and algorithms are read from',
+    'FDP_INDEX_PROXY' => 'FDP Index proxy URL that tests and algorithms are registered through'
+  }.freeze
+
+  # Names read by Champion before 1.2.0. Setting one of these now stops
+  # startup, so a deployment cannot quietly run without the value it meant.
+  RENAMED = {
+    'FDPINDEX_SPARQL' => 'FDP_INDEX_SPARQL',
+    'FDPINDEXPROXY' => 'FDP_INDEX_PROXY'
+  }.freeze
+
   def self.env
     ENV['RACK_ENV'] || 'development'
   end
 
-  #   TEST_HOST = 'https://tests.ostrails.eu/tests'.freeze
-  def self.test_host
-    ENV['TEST_HOST'] || 'https://tests.ostrails.eu/tests'
+  # @return [String] SPARQL endpoint of the FDP Index
+  def self.fdp_index_sparql
+    required('FDP_INDEX_SPARQL')
   end
 
-  #    CHAMP_HOST = .freeze
-  def self.champ_host
-    ENV['CHAMP_HOST'] || 'https://tools.ostrails.eu/champion'
-  end
-
-  # #    GRAPHDB_PROTOCOL = 'https'.freeze
-  # def self.graphdb_protocol
-  #   ENV['GRAPHDB_PROTOCOL'] || 'https'
-  # end
-
-  # #  GRAPHDB_USER = 'champion'.freeze
-  # def self.graphdb_user
-  #   ENV['GRAPHDB_USER'] || 'champion'
-  # end
-
-  # #   GRAPHDB_HOST = ''.freeze
-  # def self.graphdb_host
-  #   ENV['GRAPHDB_HOST'] || 'tools.ostrails.eu'
-  # end
-
-  # #   GRAPHDB_PORT = '443'.freeze
-  # def self.graphdb_port
-  #   ENV['GRAPHDB_PORT'] || '443'
-  # end
-
-  # # GRAPHDB_PASS =
-  # def self.graphdb_pass
-  #   ENV.fetch('GRAPHDB_PASS', nil)
-  # end
-
-  # #   GRAPHDB_REPONAME = ''.freeze
-  # def self.graphdb_reponame
-  #   ENV['GRAPHDB_REPONAME'] || 'champion'
-  # end
-
-  #  FDPINDEX_SPARQL =
-  def self.fdpindex_sparql
-    ENV['FDPINDEX_SPARQL'] || 'https://tools.ostrails.eu/repositories/fdpindex-fdp'
-  end
-
+  # @return [String] FDP Index proxy registration URL
   def self.fdp_index_proxy
-    ENV['FDPINDEXPROXY'] || 'https://tools.ostrails.eu/fdp-index-proxy/proxy'
+    required('FDP_INDEX_PROXY')
   end
 
-  def self.champion_host
-    ENV['CHAMPION_HOST'] || 'https://tools.ostrails.eu/champion'
+  # Checks every required setting at once, so a misconfigured deployment
+  # fails at startup with the whole list rather than on its first request.
+  #
+  # @raise [MissingSetting] listing every problem found
+  def self.validate!
+    problems = RENAMED.select { |old_name, _| ENV.key?(old_name) }.map do |old_name, new_name|
+      "#{old_name} is no longer read; rename it to #{new_name}"
+    end
+    REQUIRED.each do |name, purpose|
+      problems << "#{name} is not set (#{purpose})" if blank?(ENV.fetch(name, nil))
+    end
+    return if problems.empty?
+
+    raise MissingSetting, "FAIR Champion is not configured:\n  - #{problems.join("\n  - ")}"
   end
 
-  # deprecated
-  # def self.champion_repo
-  #   "#{GRAPHDB_PROTOCOL}://#{GRAPHDB_HOST}:#{GRAPHDB_PORT}/repositories/#{GRAPHDB_REPONAME}".freeze
-  # end
+  def self.required(name)
+    value = ENV.fetch(name, nil)
+    raise MissingSetting, "#{name} is not set (#{REQUIRED.fetch(name)})" if blank?(value)
+
+    value.strip
+  end
+  private_class_method :required
+
+  def self.blank?(value)
+    value.to_s.strip.empty?
+  end
+  private_class_method :blank?
 end

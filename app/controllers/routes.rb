@@ -3,6 +3,9 @@ require 'stringio'
 
 module Champion
   class ChampionApp < Sinatra::Base
+    # Retry-After hint (seconds) sent with a 503 when a downstream service fails.
+    DOWNSTREAM_RETRY_AFTER_SECONDS = 120
+
     # Configures Sinatra routes and settings for the Champion application, handling
     # test listings, algorithm registration, display, and assessment execution.
     # @note This file assumes a Sinatra application context and depends on Algorithm and Champion::Core classes.
@@ -37,6 +40,33 @@ module Champion
         response.headers['Access-Control-Allow-Origin'] = '*'
         response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
         response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, Accept'
+      end
+
+      # In development, Sinatra's debug page would otherwise pre-empt the
+      # handler below, hiding the 503 that production clients actually get.
+      set :show_exceptions, :after_handler if development?
+
+      # A service Champion depends on (currently the FDP Index) failed: report
+      # it as that service's fault (503), not as a Champion internal error (500).
+      error Champion::DownstreamServiceError do
+        failure = env['sinatra.error']
+        status 503
+        headers 'Retry-After' => DOWNSTREAM_RETRY_AFTER_SECONDS.to_s
+        message = "Champion could not complete this request because a service it depends on, " \
+                  "the #{failure.service}, failed or could not be reached. This is not a fault in " \
+                  'Champion itself; please try again later.'
+        if request.preferred_type('text/html', 'application/json', 'application/ld+json').to_s =~ /json/
+          content_type :json
+          { error: 'Downstream service unavailable',
+            message: message,
+            service: failure.service,
+            service_endpoint: failure.service_endpoint,
+            detail: failure.detail }.to_json
+        else
+          content_type :html
+          detail = Rack::Utils.escape_html(failure.detail)
+          erb :error, locals: { message: "#{message} (#{failure.service} reported: #{detail})" }
+        end
       end
 
       # Redirects requests to the Champion API specification.
@@ -248,14 +278,16 @@ module Champion
           # Optional: read and validate JSON early (prevents sending invalid data upstream)
           begin
             metadata_content = file[:tempfile].read
-            JSON.parse(metadata_content)  # raises if not valid JSON
-            file[:tempfile].rewind        # important! rewind so RestClient can read it again
+            JSON.parse(metadata_content) # raises if not valid JSON
           rescue JSON::ParserError
             halt 400, { error: 'Uploaded file is not valid JSON' }.to_json
           end
 
           # Forward as multipart/form-data with the exact field name 'file'
-          payload = { file: file } # RestClient handles Tempfile → multipart upload automatically
+          # (the client sets the multipart Content-Type and boundary itself)
+          upload = ::HTTP::FormData::File.new(StringIO.new(metadata_content),
+                                              filename: file[:filename],
+                                              content_type: file[:type] || 'application/json')
 
           headers = {
             'Accept' => 'application/json, application/ld+json',
@@ -268,17 +300,11 @@ module Champion
           end
 
           begin
-            response = RestClient.post(
-              endpoint,
-              payload,
-              headers.merge(content_type: 'multipart/form-data') # RestClient adds boundary automatically
-            )
-            raw_output = response.body
+            # Any upstream status (including 4xx/5xx) is passed back to the caller as-is
+            response = Champion::HTTPClient.post(endpoint, form: { file: upload }, headers: headers)
+            raw_output = response.to_s
+            raw_output = '{}' if raw_output.empty? && !response.status.success?
             status response.code
-          rescue RestClient::ExceptionWithResponse => e
-            raw_output = e.response.body || '{}'
-            status e.http_code || 502
-            # You can log e.response.headers[:location] here if 202
           rescue StandardError => e
             halt 500, { error: "Failed to submit to remote API: #{e.message}" }.to_json
           end
@@ -530,7 +556,7 @@ module Champion
         scoringfunction = Algorithm.retrieve_by_id(algorithm_id: algorithmid)
         unless scoringfunction
           render_error(404,
-                       'Need valid algorithm id (in the URL, and already registered in the OSTrails Index) is required')
+                       'Need valid algorithm id (in the URL, and already registered in the FDP Index) is required')
         end
         warn "scoringfunction #{scoringfunction}"
         guid = nil

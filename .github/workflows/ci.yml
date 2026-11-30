@@ -9,6 +9,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Skip local-only debugging gems (ruby-debug-ide builds a native
+      # extension that does not compile on current runner images).
+      BUNDLE_WITHOUT: development
 
     steps:
     - uses: actions/checkout@v4
@@ -17,7 +21,9 @@ jobs:
     - name: Set up Ruby
       uses: ruby/setup-ruby@v1
       with:
-        ruby-version: '3.2.4'
+        # Latest 3.2.x, matching the ruby:3.2-bookworm production image.
+        # (Newer runner images only provide the latest patch of each series.)
+        ruby-version: '3.2'
         bundler-cache: true
     - name: Install dependencies
       run: bundle install
@@ -26,7 +32,7 @@ jobs:
         DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
       run: bundle exec rspec
     - name: Generate RDoc
-      run: rdoc --output doc lib/algorithm.rb lib/champion_core.rb lib/dcat_extractor.rb lib/routes.rb
+      run: rdoc --output doc lib/*.rb app/controllers/*.rb
     - name: Upload RDoc
       uses: actions/upload-artifact@v4
       with:

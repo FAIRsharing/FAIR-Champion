@@ -1,4 +1,3 @@
-require 'rest_client'
 require 'json'
 require 'securerandom'
 require 'sparql'
@@ -8,6 +7,8 @@ require 'safe_yaml'
 require 'rdf/nquads'
 require 'uri'
 require 'ftr_ruby'
+require_relative 'fdp_index'
+require_relative 'champion_http_client'
 
 # The Champion module provides core functionality for executing assessments and tests
 # against digital objects using RDF, SPARQL, and external APIs.
@@ -93,10 +94,6 @@ module Champion
     def get_test_endpoints_for_metric(metric:)
       # metrics contains the Metric DOI from fairsharing.  Now lookip against FDP Index to get the tests
       # <http://semanticscience.org/resource/SIO_000233>
-      # Define the remote SPARQL endpoint URL
-      fdp_url = Configuration.fdpindex_sparql
-      # Create a SPARQL client instance
-      client = SPARQL::Client.new(fdp_url)
       endpoints = []
 
       # Define your SPARQL query to get the associated test for a metric
@@ -111,7 +108,7 @@ module Champion
       SPARQL
 
       # Execute the query
-      solutions = client.query(query)
+      solutions = Champion::FDPIndex.query(query)
       solutions.each do |result|
         endpoints << [result[:testid].value, result[:endpoint].value]
       end
@@ -134,9 +131,6 @@ module Champion
     #   endpoint = core.get_test_endpoint_for_testid(testid: 'https://tests.ostrails.eu/tests/test1')
     #   puts endpoint
     def get_test_endpoint_for_testid(testid:)
-      fdp_url = Configuration.fdpindex_sparql
-      # Create a SPARQL client instance
-      client = SPARQL::Client.new(fdp_url)
       # Define your SPARQL query to get the associated endpoint for a testid
       query = <<-SPARQL
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -147,8 +141,8 @@ module Champion
       SPARQL
 
       # Execute the query
-      warn "\n\n\n\nQuery against #{fdp_url}  is \n#{query}\n\n\n\n"
-      solutions = client.query(query)
+      warn "\n\n\n\nQuery against #{Configuration.fdp_index_sparql}  is \n#{query}\n\n\n\n"
+      solutions = Champion::FDPIndex.query(query)
       warn solutions.inspect
 
       unless solutions.first
@@ -305,32 +299,29 @@ module Champion
     # @param testapi [String] The API endpoint for the test.
     # @param guid [String] The GUID of the digital object to assess.
     # @return [Hash] The parsed JSON response from the test API.
-    # @raise [RestClient::Exception] If the HTTP request to the test API fails.
+    #   On failure (non-2xx or transport error), a Hash with an 'error' key.
     # @example
     #   core = Champion::Core.new
     #   result = core.run_test(testapi: 'https://tests.ostrails.eu/tests/test1/api', guid: 'https://example.org/target/456')
     #   puts result
     def run_test(testapi:, guid:)
       begin
-        result = RestClient::Request.execute(
-          url: testapi,
-          method: :post,
-          payload: { 'resource_identifier' => guid }.to_json,
-          headers: {
-            'Content-Type' => 'application/json',
-            'Accept' => 'application/json'
-          }
+        result = Champion::HTTPClient.post(
+          testapi,
+          json: { 'resource_identifier' => guid },
+          headers: { 'Accept' => 'application/json' }
         )
-      rescue RestClient::ExceptionWithResponse => e
-        warn "Test Execution failed with status: #{e.response.code}"
-        warn "Error details: #{e.response.body}"
-        return JSON.parse({ error: "#{testapi} did not respond happily.  Are you sure the test is registered? #{e.message}" }.to_json)
+        unless result.status.success?
+          warn "Test Execution failed with status: #{result.code}"
+          warn "Error details: #{result}"
+          return JSON.parse({ error: "#{testapi} did not respond happily.  Are you sure the test is registered? #{result.status}" }.to_json)
+        end
       rescue StandardError => e
         warn "Test Execution Unexpected error: #{e.message}"
         warn "#{testapi} did not respond happily"
         return JSON.parse({ error: "#{testapi} did not respond happily. Are you sure the test is registered? #{e.message}" }.to_json)
       end
-      body = result.body.encode('UTF-8', invalid: :replace, undef: :replace, replace: "\u{FFFD}")
+      body = result.to_s.encode('UTF-8', invalid: :replace, undef: :replace, replace: "\u{FFFD}")
       JSON.parse(body)
     end
 
@@ -349,9 +340,6 @@ module Champion
     def get_tests(testid: nil)
       warn 'IN GET TESTS'
       testid = testid.to_s.gsub(%r{.*/}, '') # if we are sent the entire URI, then just take the identifier part at the end
-
-      sparqlurl = Configuration.fdpindex_sparql
-      client = SPARQL::Client.new(sparqlurl)
 
       testsquery = <<EOQ
       PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -375,7 +363,7 @@ module Champion
       }
 EOQ
 
-      results = client.query(testsquery)
+      results = Champion::FDPIndex.query(testsquery)
 
       results.select! { |res| res[:identifier].to_s =~ /#{testid}/ } if testid
 
@@ -430,49 +418,47 @@ EOQ
         # Add more fields if the API ever requires them in future
       }
       headers = {
-        content_type: :json, # shorthand for 'application/json'
-        accept: :json # tells server you'd like JSON back
-        # 'Authorization': 'Bearer your-token'   # uncomment/add if needed
+        'Accept' => 'application/json' # tells server you'd like JSON back
+        # 'Authorization' => 'Bearer your-token'   # uncomment/add if needed
       }
 
       begin
-        response = RestClient.post(
-          endpoint,
-          payload.to_json, # explicitly convert to JSON string
-          headers
-        )
-
-        warn "Success! Status: #{response.code}"
-        warn 'Response body:'
-        warn response.body # usually JSON-LD or assessment result
-      rescue RestClient::ExceptionWithResponse => e
-        warn "Test Execution failed with status: #{e.response.code}"
-        warn "Error details: #{e.response.body}"
+        response = Champion::HTTPClient.post(endpoint, json: payload, headers: headers)
+        body = response.to_s # usually JSON-LD or assessment result
+        if response.status.success?
+          warn "Success! Status: #{response.code}"
+          warn 'Response body:'
+        else
+          warn "Test Execution failed with status: #{response.code}"
+          warn 'Error details:'
+        end
+        warn body
       rescue StandardError => e
+        # Transport failure: no body to pass on; the caller's parser reports it.
         warn "Test Execution Unexpected error: #{e.message}"
+        body = ''
       end
-      response.body # pass JSON back to caller for further processing
+      body # pass JSON back to caller for further processing
     end
 
     def register_test(test_turtle:)
       warn "client url is #{test_turtle}"
       begin
-        resp = RestClient::Request.execute(
-          method: :post,
-          url: Configuration.fdp_index_proxy,
-          payload: { 'clientUrl' => test_turtle }.to_json, # this needs to respond with DCAT, so I use the proxy at algorithm_guid (set in initialize)
-          headers: { accept: 'application/json', content_type: 'application/json' },
-          max_redirects: 10
+        resp = Champion::HTTPClient.post(
+          Configuration.fdp_index_proxy,
+          json: { 'clientUrl' => test_turtle }, # this needs to respond with DCAT, so I use the proxy at algorithm_guid (set in initialize)
+          headers: { 'Accept' => 'application/json' }
         )
-      rescue RestClient::ExceptionWithResponse => e
-        warn "Test Registration failed with status: #{e.inspect}"
-        warn "Error details: #{e.inspect}"
-        return "Test Registration failed #{e.message}.  Please make sure your turtle is returned from #{test_turtle} and is valid turtle"
+        unless resp.status.success?
+          warn "Test Registration failed with status: #{resp.code}"
+          warn "Error details: #{resp}"
+          return "Test Registration failed #{resp.status}.  Please make sure your turtle is returned from #{test_turtle} and is valid turtle"
+        end
       rescue StandardError => e
         warn "Test Registration Unexpected error: #{e.inspect}"
         return "Test Registration failed #{e.message}.  Please make sure your turtle is returned from #{test_turtle} and is valid turtle"
       end
-      resp
+      resp.to_s
     end
   end
 end
