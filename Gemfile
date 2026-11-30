@@ -70,3 +70,5 @@ gem 'json_pure', '~> 2.8'
 gem "dentaku", "~> 3.5"
 
 gem 'ftr_ruby', '~> 0.1.15'
+
+gem 'puma'
