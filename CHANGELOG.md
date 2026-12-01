@@ -2,6 +2,87 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.3.1] - 2026-11-30
+
+### Changed
+- When scoring, Champion matches each test result to its spreadsheet row
+  whether the two name the test by its deployment URL or by its persistent
+  identifier: `https://tests.ostrails.eu/tests/X` ≡
+  `https://w3id.org/FAIR_Tests/X`, and `https://tests.ostrails.eu/community-tests/X`
+  ≡ `https://w3id.org/FAIR_Tests/community-tests/X`
+  (`Algorithm::TEST_ID_EQUIVALENTS`, `Algorithm.equivalent_test_ids`).
+  Matching is by exact identifier (`ftr:outputFromTest`), so without this
+  an algorithm spreadsheet updated to the w3id form would have scored
+  every test "indeterminate (result data not found)", silently, while the
+  deployed tests still report their deployment URL (and vice versa once
+  the tests move to w3id identifiers). Partners can now update their
+  spreadsheets in their own time. Verified that the lookup fails without
+  the mapping and succeeds with it.
+- **Deploy this version (on every Champion instance partners use) before
+  asking partners to update their spreadsheets.**
+
+The ordering problem was found while preparing the project lead's partner
+announcement asking for spreadsheets to be moved to w3id test identifiers.
+
+## [1.3.0] - 2026-11-30
+
+### Added
+- Optional setting `CHAMPION_BASE_URL`: this instance's public base URL
+  (the address of `<host>/champion`; the public instance uses
+  `https://w3id.org/FAIR-Champion`). When unset, the address each request
+  arrives on is used, and a warning is logged at startup.
+
+### Changed — **check before deploying**
+- Algorithm identifiers (and the assessment endpoint and result URIs built
+  from them) are now minted under `CHAMPION_BASE_URL` instead of a
+  hard-coded `https://w3id.org/FAIR-Champion`. Every deployment previously
+  minted public-instance identifiers, so algorithms registered on another
+  Champion resolved to, and were executed by, the public instance.
+  **The public instance must set `CHAMPION_BASE_URL=https://w3id.org/FAIR-Champion`**,
+  or its algorithms get new identifiers (and duplicate FDP Index entries).
+  `Algorithm.new` now raises if no base URL is given or configured.
+- The example commands on Champion's pages use this instance's base URL
+  and `curl -L`, instead of the public instance's address without `-L`
+  (which only ever printed the w3id `307`). The per-algorithm OpenAPI
+  (`GET /champion/assess/algorithm/*`) likewise uses it as its server.
+- `POST /champion/harvest_only` now calls the harvest-only test by its
+  persistent identifier, `https://w3id.org/FAIR_Tests/assess/test/fc_harvest_only`
+  (`HARVEST_ONLY_TEST_ENDPOINT` in `routes.rb`), instead of a hard-coded
+  `tests.ostrails.eu` URL. The w3id record answers with `307`, which
+  Champion follows for `POST` since 1.1.24, so the test can move hosts by
+  changing only the w3id record. Verified live.
+- The OpenAPI document's server URL is now the public instance's
+  persistent identifier, `https://w3id.org/FAIR-Champion` (it was
+  `tools.ostrails.eu`, with an unused `host` variable).
+- The sample `docker-compose.yml` leaves `FDP_INDEX_SPARQL` and
+  `FDP_INDEX_PROXY` empty, with a comment describing each, instead of
+  filling in the OSTrails Index: an empty value stops Champion at startup
+  with a clear message, so no deployment runs against another project's
+  Index by accident.
+
+### Fixed
+- The test-registration page's example `curl` command posted Champion's
+  `{"test_turtle": ...}` body straight to the FDP Index proxy, which expects
+  `clientUrl`. It now targets this Champion deployment's own
+  `/champion/tests/new`.
+- The algorithm-registration page's example posted JSON to a non-existent
+  `/algorithms/algorithms`; it now posts the `calculation_uri` form field
+  to `/champion/algorithms/new`, which is what that route reads.
+- README API examples now use `curl -L`. The examples that already used
+  `https://w3id.org/FAIR-Champion` only ever printed its `307`; the rest now
+  use that identifier, and `https://w3id.org/FAIR_Tests/...` for test
+  endpoints, instead of `tools.ostrails.eu` / `tests.ostrails.eu`. The
+  configuration examples are generic placeholders.
+- `register-test-or-algorithm.curl` reads the proxy URL from
+  `$FDP_INDEX_PROXY` instead of a hard-coded OSTrails URL.
+
+The OSTrails acknowledgement, the `urn:ostrails:` identifiers in result
+output, test fixtures and `DEPRECATED/` files are intentionally unchanged.
+
+Prompted by the project lead, once the w3id `FAIR_Tests` record (with the
+community-tests rule they caught) had landed; they asked for every page
+example to be checked, and chose the optional `CHAMPION_BASE_URL` design.
+
 ## [1.2.0] - 2026-11-27
 
 ### Changed — **breaking for deployments**
