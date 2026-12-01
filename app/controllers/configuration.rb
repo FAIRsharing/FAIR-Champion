@@ -36,6 +36,18 @@ module Configuration
     required('FDP_INDEX_PROXY')
   end
 
+  # Optional: the public base URL of this Champion, i.e. the address that
+  # corresponds to <host>/champion (for the public instance,
+  # https://w3id.org/FAIR-Champion). Used to mint algorithm identifiers and
+  # in the example commands shown on pages. When unset, the routes fall back
+  # to the address each request arrived on.
+  #
+  # @return [String, nil] without a trailing slash, or nil when unset
+  def self.champion_base_url
+    value = ENV.fetch('CHAMPION_BASE_URL', nil)
+    blank?(value) ? nil : value.strip.sub(%r{/+\z}, '')
+  end
+
   # Checks every required setting at once, so a misconfigured deployment
   # fails at startup with the whole list rather than on its first request.
   #

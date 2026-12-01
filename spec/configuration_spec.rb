@@ -4,7 +4,7 @@ require 'spec_helper'
 # Champion must never silently fall back to one project's servers, and must
 # not be fooled by a setting still using a pre-1.2.0 name.
 RSpec.describe Configuration do
-  let(:names) { %w[FDP_INDEX_SPARQL FDP_INDEX_PROXY FDPINDEX_SPARQL FDPINDEXPROXY] }
+  let(:names) { %w[FDP_INDEX_SPARQL FDP_INDEX_PROXY FDPINDEX_SPARQL FDPINDEXPROXY CHAMPION_BASE_URL] }
 
   around do |example|
     saved = names.to_h { |name| [name, ENV.fetch(name, nil)] }
@@ -46,6 +46,21 @@ RSpec.describe Configuration do
     ENV['FDPINDEXPROXY'] = 'https://index.example.org/proxy'
     expect { described_class.validate! }
       .to raise_error(Configuration::MissingSetting, /FDPINDEXPROXY is no longer read; rename it to FDP_INDEX_PROXY/)
+  end
+
+  describe '.champion_base_url (optional)' do
+    it 'is nil when unset or blank, and does not block startup' do
+      configure
+      expect(described_class.champion_base_url).to be_nil
+      ENV['CHAMPION_BASE_URL'] = '  '
+      expect(described_class.champion_base_url).to be_nil
+      expect { described_class.validate! }.not_to raise_error
+    end
+
+    it 'returns the value without trailing slashes' do
+      ENV['CHAMPION_BASE_URL'] = ' https://w3id.org/FAIR-Champion// '
+      expect(described_class.champion_base_url).to eq('https://w3id.org/FAIR-Champion')
+    end
   end
 
   it 'does not accept an old name in place of the new one' do

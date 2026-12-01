@@ -27,6 +27,69 @@ RSpec.describe Algorithm do
       algo = described_class.new(calculation_uri: calculation_uri, baseURI: base_uri)
       expect(algo.valid).to be false
     end
+
+    it 'refuses to mint identifiers without a base URI (no hard-coded fallback)' do
+      saved = ENV.delete('CHAMPION_BASE_URL')
+      expect { described_class.new(calculation_uri: calculation_uri, guid: guid) }
+        .to raise_error(ArgumentError, /CHAMPION_BASE_URL/)
+    ensure
+      ENV['CHAMPION_BASE_URL'] = saved if saved
+    end
+  end
+
+  # Transition to persistent test identifiers: a spreadsheet and a test
+  # result may name the same test in either form, and must still match.
+  describe '.equivalent_test_ids' do
+    it 'maps a deployed core-test identifier to its w3id form, and back' do
+      expect(described_class.equivalent_test_ids('https://tests.ostrails.eu/tests/fc_metadata_protocol'))
+        .to eq(%w[https://tests.ostrails.eu/tests/fc_metadata_protocol https://w3id.org/FAIR_Tests/fc_metadata_protocol])
+      expect(described_class.equivalent_test_ids('https://w3id.org/FAIR_Tests/fc_metadata_protocol'))
+        .to eq(%w[https://w3id.org/FAIR_Tests/fc_metadata_protocol https://tests.ostrails.eu/tests/fc_metadata_protocol])
+    end
+
+    it 'maps community tests to their own w3id path, and back' do
+      deployed = 'https://tests.ostrails.eu/community-tests/community_license_information'
+      persistent = 'https://w3id.org/FAIR_Tests/community-tests/community_license_information'
+      expect(described_class.equivalent_test_ids(deployed)).to eq([deployed, persistent])
+      expect(described_class.equivalent_test_ids(persistent)).to eq([persistent, deployed])
+    end
+
+    it 'leaves other identifiers alone' do
+      %w[https://w3id.org/rsfc/test/x https://fair-tests.fairsharing.org/test/y].each do |id|
+        expect(described_class.equivalent_test_ids(id)).to eq([id])
+      end
+    end
+  end
+
+  describe '#parse_single_test_response across identifier forms' do
+    let(:algo) { described_class.new(calculation_uri: calculation_uri, baseURI: base_uri, resultset: resultset) }
+    let(:deployed_id) { 'https://tests.ostrails.eu/tests/fc_metadata_includes_license' }
+    let(:w3id_id) { 'https://w3id.org/FAIR_Tests/fc_metadata_includes_license' }
+
+    def load_resultset(algo, jsonld)
+      algo.resultsetgraph << RDF::Reader.for(:jsonld).new(StringIO.new(jsonld))
+    end
+
+    it 'finds a result that names the deployed form when the spreadsheet uses the w3id form' do
+      load_resultset(algo, resultset)
+      expected = algo.parse_single_test_response(testid: deployed_id)
+      expect(expected).to be_truthy
+      expect(algo.parse_single_test_response(testid: w3id_id)).to eq(expected)
+    end
+
+    it 'finds a result that names the w3id form when the spreadsheet uses the deployed form' do
+      load_resultset(algo, resultset.gsub(deployed_id, w3id_id))
+      expect(algo.parse_single_test_response(testid: w3id_id)).to be_truthy
+      expect(algo.parse_single_test_response(testid: deployed_id)).to eq(algo.parse_single_test_response(testid: w3id_id))
+    end
+  end
+
+  describe '.generate_assess_algorithm_openapi' do
+    it "uses this Champion's base URL as the server" do
+      spec = described_class.generate_assess_algorithm_openapi(algorithmid: 'd/abc', base_url: 'https://champion.example.net/champion/')
+      expect(spec[:servers]).to eq([{ url: 'https://champion.example.net/champion' }])
+      expect(spec[:paths].keys).to include(:'/assess/algorithm/d/abc')
+    end
   end
 
   describe '#load_configuration' do

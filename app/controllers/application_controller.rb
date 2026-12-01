@@ -17,6 +17,11 @@ module Champion
         warn e.message
         exit 1
       end
+      unless Configuration.champion_base_url
+        warn 'CHAMPION_BASE_URL is not set: algorithm identifiers and example commands ' \
+             'will use the address each request arrives on (set it to this ' \
+             "instance's public URL, e.g. a w3id, to keep identifiers stable)."
+      end
       set_routes
     end
   end

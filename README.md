@@ -10,7 +10,7 @@ FAIR Champion helps you **assess the FAIRness of digital objects** (datasets, me
 * **Run Benchmark Quality Assessments** — community-defined *algorithms* that execute a suite of tests and score/interpret the results against a Benchmark
 * **Register your own Metric Tests and Assessment Algorithms** so that others can discover and run them
 
-A public instance is available at **<https://w3id.org/FAIR-Champion>** (hosted at `https://tools.ostrails.eu/champion`), so you do not need to install anything to use it.
+A public instance is available at **<https://w3id.org/FAIR-Champion>**, so you do not need to install anything to use it.
 
 ---
 
@@ -152,29 +152,29 @@ Champion submits the record to the FDP Index; once ingested, your test appears i
 
 ## Using the API
 
-Everything in the walk-through can also be done programmatically. The OpenAPI specification is available at `/champion/api` (`championAPI.yaml`). All endpoints send CORS headers, so browser-based clients are welcome. Selected examples:
+Everything in the walk-through can also be done programmatically. The OpenAPI specification is available at `/champion/api` (`championAPI.yaml`). All endpoints send CORS headers, so browser-based clients are welcome. Selected examples, against the public instance by its persistent identifier (`-L` follows its redirect; it is a `307`, so `POST`s are preserved):
 
 **List all registered tests (JSON):**
 
 ```bash
-curl -H "Accept: application/json" https://tools.ostrails.eu/champion/tests/
+curl -L -H "Accept: application/json" https://w3id.org/FAIR-Champion/tests/
 # optional keyword filter:
-curl -H "Accept: application/json" "https://tools.ostrails.eu/champion/tests/?keyword=license"
+curl -L -H "Accept: application/json" "https://w3id.org/FAIR-Champion/tests/?keyword=license"
 ```
 
 **Execute a single test against a digital object** (via the test-execution proxy):
 
 ```bash
-curl -X POST -H "Accept: application/json" \
-     -d "endpoint=https://tests.ostrails.eu/tests/assess/test/fc_metadata_persistence" \
+curl -L -X POST -H "Accept: application/json" \
+     -d "endpoint=https://w3id.org/FAIR_Tests/assess/test/fc_metadata_persistence" \
      -d "resource_identifier=https://w3id.org/duchenne-fdp" \
-     https://tools.ostrails.eu/champion/test-execution-proxy
+     https://w3id.org/FAIR-Champion/test-execution-proxy
 ```
 
 **Run a Benchmark Quality Assessment** on a digital object:
 
 ```bash
-curl -X POST -H "Accept: application/json" -H "Content-type: application/json" \
+curl -L -X POST -H "Accept: application/json" -H "Content-type: application/json" \
      -d '{"guid": "https://my.favorite.digital/object"}' \
      https://w3id.org/FAIR-Champion/assess/algorithm/d/16s2klErdtZck2b6i2Zp_PjrgpBBnnrBKaAvTwrnMB4w
 ```
@@ -184,7 +184,7 @@ curl -X POST -H "Accept: application/json" -H "Content-type: application/json" \
 **Re-score an existing Result Set** (JSON-LD) with an algorithm:
 
 ```bash
-curl -X POST -H "Accept: application/json" -H "Content-type: application/json" \
+curl -L -X POST -H "Accept: application/json" -H "Content-type: application/json" \
      -d @resultset.jsonld \
      https://w3id.org/FAIR-Champion/assess/algorithm/d/16s2klErdtZck2b6i2Zp_PjrgpBBnnrBKaAvTwrnMB4w
 ```
@@ -192,9 +192,9 @@ curl -X POST -H "Accept: application/json" -H "Content-type: application/json" \
 **Register a new Metric Test:**
 
 ```bash
-curl -X POST -H "Content-type: application/json" \
+curl -L -X POST -H "Content-type: application/json" \
      -d '{"test_turtle": "https://my.domain.org/path/to/test/DCAT.ttl"}' \
-     https://tools.ostrails.eu/champion/tests/new
+     https://w3id.org/FAIR-Champion/tests/new
 ```
 
 Responses honour the `Accept` header: `text/html` for browser use, `application/json` / `application/ld+json` for machine use (algorithm metadata is additionally available as `text/turtle`).
@@ -220,8 +220,8 @@ To run from source instead (Ruby ≥ 3.2):
 
 ```bash
 bundle install
-export FDP_INDEX_SPARQL=https://tools.ostrails.eu/repositories/fdpindex-fdp
-export FDP_INDEX_PROXY=https://tools.ostrails.eu/fdp-index-proxy/proxy
+export FDP_INDEX_SPARQL=https://your-fdp-index.example.org/sparql
+export FDP_INDEX_PROXY=https://your-fdp-index-proxy.example.org/proxy
 ruby run.rb
 ```
 
@@ -235,8 +235,16 @@ All configuration is via environment variables (a `.env` file is honoured in dev
 
 | Variable | Purpose | Example |
 | --- | --- | --- |
-| `FDP_INDEX_SPARQL` | SPARQL endpoint of the FDP Index that tests and algorithms are read from | `https://tools.ostrails.eu/repositories/fdpindex-fdp` |
-| `FDP_INDEX_PROXY` | FDP Index proxy URL that tests and algorithms are registered through | `https://tools.ostrails.eu/fdp-index-proxy/proxy` |
+| `FDP_INDEX_SPARQL` | SPARQL endpoint of the FDP Index that tests and algorithms are read from | `https://your-fdp-index.example.org/sparql` |
+| `FDP_INDEX_PROXY` | FDP Index proxy URL that tests and algorithms are registered through | `https://your-fdp-index-proxy.example.org/proxy` |
+
+One optional, but recommended, variable:
+
+| Variable | Purpose | Example |
+| --- | --- | --- |
+| `CHAMPION_BASE_URL` | This instance's public base URL, i.e. the address of `<host>/champion`. Algorithm identifiers are minted under it, and the example commands on Champion's pages use it. When unset, the address each request arrives on is used, and a warning is logged at startup. | `https://w3id.org/FAIR-Champion` (the public instance) |
+
+Algorithm identifiers include this base, so choose it once and keep it: changing it later gives the same algorithm a new identifier.
 
 Before 1.2.0 these were called `FDPINDEX_SPARQL` and `FDPINDEXPROXY` and fell back to the OSTrails servers when unset. Champion now stops at startup if it finds either old name, telling you the new one.
 
